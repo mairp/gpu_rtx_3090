@@ -107,17 +107,20 @@ bebop() {
     [qwen35]=muse-glimmer-30b    # deprecated alias -> Muse
     [nemotron]=nemotron-lightning-30b  # NVIDIA Nemotron 3.5 Lightning 30B-A3B (hybrid Mamba-2+MoE)
     [nemo]=nemotron-lightning-30b      # short alias for the same
-    [auto]=qwen-auto           # LiteLLM auto-router: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q5
+    [auto]=auto                # LiteLLM auto-router: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q5
+    [qwen-auto]=auto           # backward-compatible selector; auto is canonical
     [gpt]=gpt-5.5              # cloud: Compass STAGE gpt-5.5 via shim OPENAI_MODELS (NOT llama-swap)
     [gpt-5.5]=gpt-5.5         # explicit-name alias for the same
     [sol]=gpt-5.6-sol         # cloud: Compass STAGE gpt-5.6-sol via shim OPENAI_MODELS (NOT llama-swap)
     [gpt-5.6-sol]=gpt-5.6-sol # explicit-name alias for the same
+    [gpt52]=gpt-5.2           # cloud: Compass PRODUCTION gpt-5.2 (api.core42.ai) via shim OPENAI_MODELS
+    [gpt-5.2]=gpt-5.2         # explicit-name alias for the same
   )
   # Real served context per backend (llama-swap `-c`, raised 2026-07-12). Claude Code
   # honors CLAUDE_CODE_MAX_CONTEXT_TOKENS for non-claude-* models: telling it the true
   # window makes it AUTO-COMPACT before the shim's overflow 400 — frontier behavior
   # instead of "prompt exceeds context, start a new session". auto uses the Muse window
-  # because the qwen-auto router sends every big job to Muse.
+  # because the auto router sends every big job to Muse.
   local -A ctxs=(
     [qwen]=98304               # matches llama-swap `-c 98304` for qwen3.8-27b-q5
     [qwen3.8]=98304            # explicit-name alias -> same window
@@ -128,6 +131,7 @@ bebop() {
     [nemotron]=131072          # matches llama-swap `-c 131072` for Nemotron 3.5 Lightning
     [nemo]=131072              # short alias -> same window
     [auto]=131072
+    [qwen-auto]=131072         # backward-compatible selector -> auto
     # Both cloud routes were pinned to 200000 by the spec 002 fix, when the shim's
     # QWEN_CTX_MAP said 200000 too. The shim has since been raised to 300000 for both
     # (verified 2026-08-13 in cc-compass-shim's env), so these are now a deliberate
@@ -137,6 +141,8 @@ bebop() {
     [gpt-5.5]=200000         # so Claude Code auto-compacts well inside the window, not at an artificial 98304 floor
     [sol]=200000              # gpt-5.6-sol: shim maps 300000; same conservative floor
     [gpt-5.6-sol]=200000     # so Claude Code auto-compacts well inside the window, not at an artificial 98304 floor
+    [gpt52]=200000            # gpt-5.2 (Compass PROD): shim maps 300000; same conservative floor as the stage routes
+    [gpt-5.2]=200000         # so Claude Code auto-compacts well inside the window, not at an artificial 98304 floor
   )
   local sel=${1:-compass} think=
   # bebop v3 subcommands (Phase 2): the agent tree. Dispatch to their functions and

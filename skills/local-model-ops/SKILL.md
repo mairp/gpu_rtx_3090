@@ -1,7 +1,7 @@
 ---
 name: local-model-ops
 description: >-
-  Hardware-aware guidance for running local Qwen3.6 and Muse models on the RTX 3090
+  Hardware-aware guidance for running local Qwen 3.8, Muse, and Nemotron models on the RTX 3090
   eGPU (llama-swap on this host) - which model to pick, when to think, when to
   escalate to gpt-5/claude, and what the serving limits are. Use when asked
   "which local model should I use", "run this on qwen", "why is the local model
@@ -9,7 +9,7 @@ description: >-
   local-model job (bebop qwen / bebop muse / pi / OpenClaw locals).
 ---
 
-# Local model ops — Qwen3.6 and Muse on the RTX 3090 (24 GB)
+# Local model ops — Qwen 3.8, Muse, and Nemotron on the RTX 3090 (24 GB)
 
 Serving path: consumer -> cc-compass-shim :8088 (bebop/Claude Code only) ->
 LiteLLM :4000 -> llama-swap :8081 -> llama.cpp on the 3090. All numbers below
@@ -17,13 +17,12 @@ were measured in /root/benchmark_models (2026-07-11 tuning pass).
 
 ## Model choice
 
-- `qwen-auto` (via `bebop auto` or LiteLLM model `qwen-auto`): let the router
-  decide - hard-reasoning cues go to gpt-5, big jobs (>~20k-token prompt or
-  max_tokens >= 4000) go to Muse, everything else sticks to whichever local
-  is already loaded (never forces a swap; idle default 27B). Good default when
-  you do not want to think about routing. Opt-in alias only - the concrete
-  model names below behave exactly as before.
-- `qwen3.6-27b` (dense Q4_K_M): default for code-heavy, careful editing work.
+- `auto` (via `bebop auto` or LiteLLM model `auto`; `qwen-auto` is retained as
+  a compatibility alias): let the router decide - hard-reasoning cues go to
+  gpt-5, big jobs (>~20k-token prompt or max_tokens >= 4000) go to Muse,
+  everything else sticks to whichever local is already loaded (never forces a
+  swap; idle default 27B). Good default when you do not want to choose a route.
+- `qwen3.8-27b-q5` (dense UD-Q5_K_XL): default for code-heavy, careful editing work.
   ~57-65 tok/s decode with MTP spec-decode.
 - `muse-glimmer-30b` (Muse MoE, I-Compact): throughput and long-context work.
   ~145 tok/s decode, ~2.5x faster than the 27B at EQUAL quality (both 18/20 on
