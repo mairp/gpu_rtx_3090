@@ -14,7 +14,7 @@
 # + skills + memory), so working room = threshold - 35k. Measured windows:
 #     bebop (compass)          1000000 -> compacts at 967000   (was 200000 -> 167000)
 #     bebop muse|nemotron|auto  131072 -> compacts at 109880
-#     bebop qwen (q5)            98304 -> compacts at  77112   (VRAM-capped, cannot grow)
+#     bebop qwen (q5)            229376 -> compacts at  208184
 # Per-session overrides:
 #   BEBOP_COMPASS_MODEL=claude-opus-4.8   drop the compass route back to 200k (cheaper)
 #   BEBOP_CTX=<n>                         override the local route's declared window
@@ -33,7 +33,7 @@
 # projects/ symlinked back to /root/.claude/projects so session history + the
 # auto-memory dir survive. Cuts the fixed floor, which is re-paid after every compaction.
 # Local models on the RTX 3090 (fully local via llama-swap; one loads at a time):
-#   bebop qwen       -> Qwen3.8-27B (UD-Q5_K_XL, dense qwen35, -c 98304; fast base, no thinking)
+#   bebop qwen       -> Qwen3.8-27B (UD-Q5_K_XL, dense qwen35, -c 229376; fast base, no thinking)
 #   bebop qwen-think -> same weights, THINKING path (shim flips enable_thinking=true) — the
 #                       best-performer reasoning route; qwen3.8-27b-q5 is a thinking model
 #   bebop muse       -> Muse Glimmer 30B (muse-glimmer-30b, MoE) deprecated aliases: qwen-big, qwen35
@@ -113,8 +113,8 @@ bebop() {
     [gpt-5.5]=gpt-5.5         # explicit-name alias for the same
     [sol]=gpt-5.6-sol         # cloud: Compass STAGE gpt-5.6-sol via shim OPENAI_MODELS (NOT llama-swap)
     [gpt-5.6-sol]=gpt-5.6-sol # explicit-name alias for the same
-    [gpt52]=gpt-5.2           # cloud: Compass PRODUCTION gpt-5.2 (api.core42.ai) via shim OPENAI_MODELS
-    [gpt-5.2]=gpt-5.2         # explicit-name alias for the same
+    [gpt5]=gpt-5              # cloud: Compass PRODUCTION gpt-5 (api.core42.ai) via shim OPENAI_MODELS
+    [gpt-5]=gpt-5             # explicit-name alias for the same
   )
   # Real served context per backend (llama-swap `-c`, raised 2026-07-12). Claude Code
   # honors CLAUDE_CODE_MAX_CONTEXT_TOKENS for non-claude-* models: telling it the true
@@ -122,9 +122,9 @@ bebop() {
   # instead of "prompt exceeds context, start a new session". auto uses the Muse window
   # because the auto router sends every big job to Muse.
   local -A ctxs=(
-    [qwen]=98304               # matches llama-swap `-c 98304` for qwen3.8-27b-q5
-    [qwen3.8]=98304            # explicit-name alias -> same window
-    [q5]=98304                 # short alias -> same window
+    [qwen]=229376               # matches llama-swap `-c 229376` for qwen3.8-27b-q5
+    [qwen3.8]=229376            # explicit-name alias -> same window
+    [q5]=229376                 # short alias -> same window
     [muse]=131072
     [qwen-big]=131072           # deprecated alias -> Muse
     [qwen35]=131072             # deprecated alias -> Muse
@@ -141,8 +141,8 @@ bebop() {
     [gpt-5.5]=200000         # so Claude Code auto-compacts well inside the window, not at an artificial 98304 floor
     [sol]=200000              # gpt-5.6-sol: shim maps 300000; same conservative floor
     [gpt-5.6-sol]=200000     # so Claude Code auto-compacts well inside the window, not at an artificial 98304 floor
-    [gpt52]=200000            # gpt-5.2 (Compass PROD): shim maps 300000; same conservative floor as the stage routes
-    [gpt-5.2]=200000         # so Claude Code auto-compacts well inside the window, not at an artificial 98304 floor
+    [gpt5]=200000             # gpt-5 (Compass PROD): shim maps 300000; same conservative floor as the stage routes
+    [gpt-5]=200000           # so Claude Code auto-compacts well inside the window, not at an artificial 98304 floor
   )
   local sel=${1:-compass} think=
   # bebop v3 subcommands (Phase 2): the agent tree. Dispatch to their functions and

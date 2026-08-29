@@ -162,8 +162,8 @@ assert_eq "every helper call passes the resolved model" "6" \
 assert_eq "context and reserve declarations are paired" \
   "$(grep -Ec 'CLAUDE_CODE_MAX_CONTEXT_TOKENS=(\"|\$)' "$BEBOP")" \
   "$(grep -Ec 'CLAUDE_CODE_MAX_OUTPUT_TOKENS=(\"|\$)' "$BEBOP")"
-# q5 is VRAM-capped at -c 98304; the declared window must not drift above the served one.
-assert "qwen window matches the served -c 98304" grep -Eq '^    \[qwen\]=98304([[:space:]]|$)' "$BEBOP"
+# q5 is VRAM-capped at -c 229376 (q4_0 KV); the declared window must not drift above the served one.
+assert "qwen window matches the served -c 229376" grep -Eq '^    \[qwen\]=229376([[:space:]]|$)' "$BEBOP"
 # Profile fence on the local routes.
 assert "local routes fence to the solo profile" grep -q '_bebop_profile_dir solo' "$BEBOP"
 assert "fence is opt-out via BEBOP_NO_FENCE" grep -q 'BEBOP_NO_FENCE:-0' "$BEBOP"
