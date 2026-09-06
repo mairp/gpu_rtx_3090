@@ -1,0 +1,26 @@
+# nvidia-dkms-ensure.service — boot-time safety net: if the running kernel has no NVIDIA
+# DKMS module (kernel upgraded without headers, failed build, ...), install the headers,
+# build the module and load the driver BEFORE fleet.service tries to start llama-swap and
+# before gpu-watchdog can misreport the missing driver as an Xid-79 wedge.
+# Normal boots: a few stat() calls, exits in <1s.
+#
+# Install:
+#   cp nvidia-dkms-ensure.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable nvidia-dkms-ensure.service
+[Unit]
+Description=Ensure NVIDIA DKMS module is built + loaded for the running kernel
+Documentation=file:///root/gpu_rtx_3090/README.md
+After=network-online.target
+Wants=network-online.target
+Before=nvidia-persistenced.service fleet.service gpu-watchdog.service gpu-watchdog.timer
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/root/gpu_rtx_3090/nvidia-dkms-ensure.sh --running
+TimeoutStartSec=900
+# exit 1 = still missing (already logged + metric); don't cascade a failed unit into the boot
+SuccessExitStatus=0 1
+
+[Install]
+WantedBy=multi-user.target
