@@ -17,7 +17,8 @@
 # miss — CPU-fallback / stale-CUDA. After a bus re-enumeration the container's CUDA
 # handles go stale and llama.cpp silently serves on CPU (GPU reads healthy, VRAM
 # ~1 MiB, Muse MoE ~13 tok/s). Predicate: llama-swap reports a model 'ready' AND
-# VRAM below the floor (or no llama-server compute app) => degraded reason=cpu-fallback.
+# VRAM below the floor (or no serving compute app: llama-server, or VLLM::* for the
+# SPEC-16.2 vLLM routes) => degraded reason=cpu-fallback.
 # Unlike a wedge, the sanctioned fix is REVERSIBLE — a one-shot
 # `docker compose up -d --force-recreate` (re-injects the nvidia device → fresh CUDA
 # handles; a child respawn does NOT fix it, see [[llama-swap-cpu-fallback-stale-cuda]]).
@@ -188,7 +189,7 @@ fi
 if gpu_cpu_fallback; then
   vram="$(gpu_vram_used_mib || echo '?')"
   set_flag "cpu-fallback"
-  warn "CPU-FALLBACK: a model is 'ready' but the GPU isn't serving it (VRAM=${vram} MiB, no/low llama-server residency). Flag set reason=cpu-fallback; leafs go DEGRADED."
+  warn "CPU-FALLBACK: a model is 'ready' but the GPU isn't serving it (VRAM=${vram} MiB, no/low engine residency). Flag set reason=cpu-fallback; leafs go DEGRADED."
   if remediate_cpu_fallback; then
     clear_flag; rm -f "$REMEDIATE_STAMP" 2>/dev/null || true
     ok "cpu-fallback remediated (serving resident); cleared flag."
