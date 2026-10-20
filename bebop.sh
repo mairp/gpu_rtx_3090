@@ -39,6 +39,8 @@
 #   bebop muse       -> Muse Glimmer 30B (muse-glimmer-30b, MoE) deprecated aliases: qwen-big, qwen35
 #   bebop nemotron   -> NVIDIA Nemotron 3.5 Lightning 30B-A3B (hybrid Mamba-2+MoE, -c 131072;
 #                       reasoning model — append -think for the thinking path)
+#   bebop bolt       -> NVIDIA Nemotron 3.5 Bolt 74B-A9B-24GB (Mamba-2+LatentMoE, -c 131072;
+#                       ~3x slower than Lightning but much stronger; -think supported)
 #   bebop auto       -> qwen-auto (LiteLLM picks: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q5)
 # Cloud models on Compass STAGE (NOT llama-swap — via the shim's OPENAI_MODELS path):
 #   bebop gpt        -> Compass gpt-5.5      (cloud reasoning model; alias: gpt-5.5)
@@ -107,6 +109,7 @@ bebop() {
     [qwen35]=muse-glimmer-30b    # deprecated alias -> Muse
     [nemotron]=nemotron-lightning-30b  # NVIDIA Nemotron 3.5 Lightning 30B-A3B (hybrid Mamba-2+MoE)
     [nemo]=nemotron-lightning-30b      # short alias for the same
+    [bolt]=nemotron-bolt-74b           # NVIDIA Nemotron 3.5 Bolt 74B-A9B-24GB (stronger, ~60 tok/s)
     [auto]=auto                # LiteLLM auto-router: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q5
     [qwen-auto]=auto           # backward-compatible selector; auto is canonical
     [gpt]=gpt-5.5              # cloud: Compass STAGE gpt-5.5 via shim OPENAI_MODELS (NOT llama-swap)
@@ -130,6 +133,7 @@ bebop() {
     [qwen35]=131072             # deprecated alias -> Muse
     [nemotron]=131072          # matches llama-swap `-c 131072` for Nemotron 3.5 Lightning
     [nemo]=131072              # short alias -> same window
+    [bolt]=131072              # matches llama-swap `-c 131072` for Nemotron 3.5 Bolt
     [auto]=131072
     [qwen-auto]=131072         # backward-compatible selector -> auto
     # Both cloud routes were pinned to 200000 by the spec 002 fix, when the shim's
