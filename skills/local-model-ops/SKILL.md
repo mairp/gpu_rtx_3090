@@ -22,9 +22,9 @@ were measured in /root/benchmark_models (2026-07-11 tuning pass).
   gpt-5, big jobs (>~20k-token prompt or max_tokens >= 4000) go to Muse,
   everything else sticks to whichever local is already loaded (never forces a
   swap; idle default 27B). Good default when you do not want to choose a route.
-- `qwen3.8-27b-q5` (dense UD-Q5_K_XL): default for code-heavy, careful editing work.
+- `qwen3.8-27b-q4` (dense UD-Q4_K_XL, -c 229376; q5 deleted 2026-10-16, q4 won the A/B): default for code-heavy, careful editing work.
   ~57-65 tok/s decode with MTP spec-decode.
-- `muse-glimmer-30b` (Muse MoE, I-Compact): throughput and long-context work.
+- `muse-glimmer-1.5-30b` (Muse MoE, I-Compact): throughput and long-context work.
   ~145 tok/s decode, ~2.5x faster than the 27B at EQUAL quality (both 18/20 on
   the house battery, same failures). Prefer it when output volume dominates.
 - Only ONE model fits in 24 GB. Switching models (including any small/fast

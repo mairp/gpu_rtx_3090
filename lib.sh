@@ -10,7 +10,10 @@ set -uo pipefail
 export LC_ALL=C LANG=C
 
 # Containers known to hold the GPU (current + legacy + benchmark harness).
-GPU_CONTAINERS=(llama-swap llama-arc bench-llama)
+# vllm-nemotron (SPEC-16.2 A2) is a SIBLING container llama-swap starts through the
+# Docker socket — stopping llama-swap does not necessarily stop it, so it is listed
+# AFTER llama-swap and drained on its own.
+GPU_CONTAINERS=(llama-swap vllm-nemotron llama-arc bench-llama)
 
 log()  { printf '\033[36m[gpu]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[32m[ok ]\033[0m %s\n' "$*"; }
@@ -78,6 +81,11 @@ gpu_off_bus_wedge() {
 #   LLAMA_SWAP_RUNNING_OVERRIDE — raw JSON string, bypasses the curl to /running
 LLAMA_SWAP_URL="${LLAMA_SWAP_URL:-http://127.0.0.1:8081}"
 CPU_FALLBACK_VRAM_MIB="${CPU_FALLBACK_VRAM_MIB:-2048}"   # < this while a model is 'ready' => CPU-fallback
+# Compute-app names that count as "an inference engine holds the GPU" (ERE). llama.cpp
+# shows as llama-server; vLLM routes (SPEC-16.2) show their setproctitle names
+# (VLLM::EngineCore / VLLM::Worker...). Without the vLLM names a healthy vLLM load read
+# as cpu-fallback (false positive 2026-10-20 09:20).
+GPU_SERVING_PROCS="${GPU_SERVING_PROCS:-llama-server|VLLM::}"
 
 # Total VRAM used, MiB (integer). Prints nothing + returns 1 if it can't be read.
 # Overrides use is-SET (${VAR+x}) not is-non-empty, so an explicit empty injected
@@ -90,15 +98,15 @@ gpu_vram_used_mib() {
   [ -n "$v" ] && printf '%s\n' "$v" || return 1
 }
 
-# True (0) if a `llama-server` compute app currently holds the GPU.
-gpu_has_llama_compute_app() {
+# True (0) if an inference-engine compute app (GPU_SERVING_PROCS) currently holds the GPU.
+gpu_has_serving_compute_app() {
   local apps
   if [ -n "${COMPUTE_APPS_OVERRIDE+x}" ]; then apps="$COMPUTE_APPS_OVERRIDE";
   else
     command -v nvidia-smi >/dev/null 2>&1 || return 1
     apps="$(timeout 8 nvidia-smi --query-compute-apps=process_name --format=csv,noheader 2>/dev/null)"
   fi
-  printf '%s' "$apps" | grep -q 'llama-server'
+  printf '%s' "$apps" | grep -qE "$GPU_SERVING_PROCS"
 }
 
 # Raw llama-swap /running JSON (best effort). Empty on failure.
@@ -116,14 +124,14 @@ llama_swap_model_ready() {
 # THE H1 PREDICATE. True (0) == CPU-fallback: a model is loaded/ready but the GPU
 # is not actually doing the work. Deliberately conservative — it only fires when a
 # model claims 'ready' (so an idle, swapped-out model with low VRAM is NOT flagged).
-# CPU-fallback == ready AND (VRAM below the floor OR no llama-server compute app).
+# CPU-fallback == ready AND (VRAM below the floor OR no serving compute app).
 gpu_cpu_fallback() {
   llama_swap_model_ready || return 1            # no model ready => not this failure
   local vram
   if vram="$(gpu_vram_used_mib)" && [ -n "$vram" ]; then
     [ "$vram" -lt "$CPU_FALLBACK_VRAM_MIB" ] && return 0
   fi
-  gpu_has_llama_compute_app || return 0         # ready but no compute app => CPU-fallback
+  gpu_has_serving_compute_app || return 0       # ready but no compute app => CPU-fallback
   return 1
 }
 

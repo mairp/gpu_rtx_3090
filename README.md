@@ -173,3 +173,42 @@ auto-detach, to avoid surprising PCIe removals during normal reboots).
 
 > Requires root (PCIe remove/rescan + persistence control). All scripts are
 > idempotent and no-op cleanly if the card is already absent/idle.
+
+## NVIDIA DKMS auto-rebuild on kernel upgrade (added 2026-09-06)
+
+**Incident:** the 2026-09-05 apt upgrade installed `proxmox-kernel-7.0.14-15-pve` without its
+headers, so DKMS never built `nvidia.ko` for it. Every reboot came up with no nvidia module,
+`nvidia-smi` failed, and `gpu-status.sh` / `gpu-watchdog.sh` misreported it as the Xid-79 wedge
+("reboot is the only fix") — two useless reboots. The stock hooks do not close this gap:
+`/etc/kernel/postinst.d/dkms` fires when the *kernel* is configured (headers may not exist yet),
+and `proxmox-headers-*` postinst never calls `/etc/kernel/header_postinst.d/`.
+
+**Fix (three layers, all idempotent):**
+
+| layer | what | where |
+|---|---|---|
+| headers always present | `proxmox-headers-7.0` meta-package tracks every 7.0.x kernel | apt |
+| apt hook | after every dpkg run: build nvidia for every bootable kernel (`--no-apt`; schedules a deferred `systemd-run` if headers are missing) | `/etc/apt/apt.conf.d/80-nvidia-dkms-ensure` |
+| boot safety net | before `fleet.service` / `nvidia-persistenced` / `gpu-watchdog`: build + `modprobe` for the running kernel (`--running`) | `nvidia-dkms-ensure.service` + `fleet.service.d/10-nvidia-dkms-ensure.conf` |
+
+```bash
+./nvidia-dkms-ensure.sh --check      # report only
+./nvidia-dkms-ensure.sh              # all bootable kernels (proxmox-boot-tool list + uname -r), apt allowed
+./nvidia-dkms-ensure.sh --running    # running kernel only (what the boot unit runs)
+journalctl -t nvidia-dkms-ensure     # history
+```
+
+Metric: `agentops_nvidia_dkms_missing` (node-exporter textfile) — non-zero means a bootable
+kernel has no nvidia module. Build logs: `/tmp/nvidia-dkms-ensure.<kernel>.log`.
+
+**Triage rule:** if the wedge banner appears and a reboot did NOT fix it, check
+`lsmod | grep nvidia` and `dkms status` before rebooting again — "driver not loaded" looks
+identical to the wedge from the scripts' point of view.
+
+Install (the /etc copies are what runs; the repo keeps the sources):
+```bash
+cp nvidia-dkms-ensure.service /etc/systemd/system/
+cp 80-nvidia-dkms-ensure.apt.conf /etc/apt/apt.conf.d/80-nvidia-dkms-ensure
+mkdir -p /etc/systemd/system/fleet.service.d && cp fleet.service.d-10-nvidia-dkms-ensure.conf /etc/systemd/system/fleet.service.d/10-nvidia-dkms-ensure.conf
+systemctl daemon-reload && systemctl enable nvidia-dkms-ensure.service
+```

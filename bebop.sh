@@ -14,7 +14,7 @@
 # + skills + memory), so working room = threshold - 35k. Measured windows:
 #     bebop (compass)          1000000 -> compacts at 967000   (was 200000 -> 167000)
 #     bebop muse|nemotron|auto  131072 -> compacts at 109880
-#     bebop qwen (q5)            229376 -> compacts at  208184
+#     bebop qwen (q4)            229376 -> compacts at  208184
 # Per-session overrides:
 #   BEBOP_COMPASS_MODEL=claude-opus-4.8   drop the compass route back to 200k (cheaper)
 #   BEBOP_CTX=<n>                         override the local route's declared window
@@ -33,13 +33,15 @@
 # projects/ symlinked back to /root/.claude/projects so session history + the
 # auto-memory dir survive. Cuts the fixed floor, which is re-paid after every compaction.
 # Local models on the RTX 3090 (fully local via llama-swap; one loads at a time):
-#   bebop qwen       -> Qwen3.8-27B (UD-Q5_K_XL, dense qwen35, -c 229376; fast base, no thinking)
+#   bebop qwen       -> Qwen3.8-27B (UD-Q4_K_XL, dense qwen35, -c 229376; fast base, no thinking)
 #   bebop qwen-think -> same weights, THINKING path (shim flips enable_thinking=true) — the
-#                       best-performer reasoning route; qwen3.8-27b-q5 is a thinking model
-#   bebop muse       -> Muse Glimmer 30B (muse-glimmer-30b, MoE) deprecated aliases: qwen-big, qwen35
+#                       best-performer reasoning route; qwen3.8-27b-q4 is a thinking model
+#   bebop muse       -> Muse Glimmer 1.5 30B (muse-glimmer-1.5-30b, MoE, DFlash-2) deprecated aliases: qwen-big, qwen35
 #   bebop nemotron   -> NVIDIA Nemotron 3.5 Lightning 30B-A3B (hybrid Mamba-2+MoE, -c 131072;
 #                       reasoning model — append -think for the thinking path)
-#   bebop auto       -> qwen-auto (LiteLLM picks: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q5)
+#   bebop bolt       -> NVIDIA Nemotron 3.5 Bolt 74B-A9B-24GB (Mamba-2+LatentMoE, -c 131072;
+#                       ~3x slower than Lightning but much stronger; -think supported)
+#   bebop auto       -> qwen-auto (LiteLLM picks: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q4)
 # Cloud models on Compass STAGE (NOT llama-swap — via the shim's OPENAI_MODELS path):
 #   bebop gpt        -> Compass gpt-5.5      (cloud reasoning model; alias: gpt-5.5)
 #   bebop sol        -> Compass gpt-5.6-sol  (cloud reasoning model; alias: gpt-5.6-sol)
@@ -99,15 +101,17 @@ bebop() {
   # LiteLLM), not llama-swap — the "one model at a time / swap-thrash" rationale below does
   # NOT apply to them; they're just routed through the shim's Anthropic<->OpenAI translator.
   local -A models=(
-    [qwen]=qwen3.8-27b-q5        # sole local dense 27B (Unsloth UD-Q5_K_XL, arch qwen35); -think for the thinking path
-    [qwen3.8]=qwen3.8-27b-q5     # explicit-name alias for the same
-    [q5]=qwen3.8-27b-q5          # short alias for the same
-    [muse]=muse-glimmer-30b      # canonical Muse route
-    [qwen-big]=muse-glimmer-30b  # deprecated alias -> Muse
-    [qwen35]=muse-glimmer-30b    # deprecated alias -> Muse
-    [nemotron]=nemotron-lightning-30b  # NVIDIA Nemotron 3.5 Lightning 30B-A3B (hybrid Mamba-2+MoE)
-    [nemo]=nemotron-lightning-30b      # short alias for the same
-    [auto]=auto                # LiteLLM auto-router: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q5
+    [qwen]=qwen3.8-27b-q4        # sole local dense 27B (Unsloth UD-Q4_K_XL, arch qwen35); -think for the thinking path
+    [qwen3.8]=qwen3.8-27b-q4     # explicit-name alias for the same
+    [q4]=qwen3.8-27b-q4          # short alias for the same
+    [q5]=qwen3.8-27b-q4          # deprecated: q5 weights deleted 2026-10-16 (q4 won the A/B) -> q4
+    [muse]=muse-glimmer-1.5-30b      # canonical Muse route
+    [qwen-big]=muse-glimmer-1.5-30b  # deprecated alias -> Muse
+    [qwen35]=muse-glimmer-1.5-30b    # deprecated alias -> Muse
+    [nemotron]=nemotron-bolt-74b       # Lightning 30B was deleted 2026-12-21; the remaining Nemotron 3.5 route is Bolt 74B
+    [nemo]=nemotron-bolt-74b           # short alias for the same
+    [bolt]=nemotron-bolt-74b           # NVIDIA Nemotron 3.5 Bolt 74B-A9B-24GB (stronger, ~60 tok/s)
+    [auto]=auto                # LiteLLM auto-router: reasoning->gpt-5, big->Muse, else sticky local qwen3.8-q4
     [qwen-auto]=auto           # backward-compatible selector; auto is canonical
     [gpt]=gpt-5.5              # cloud: Compass STAGE gpt-5.5 via shim OPENAI_MODELS (NOT llama-swap)
     [gpt-5.5]=gpt-5.5         # explicit-name alias for the same
@@ -122,14 +126,16 @@ bebop() {
   # instead of "prompt exceeds context, start a new session". auto uses the Muse window
   # because the auto router sends every big job to Muse.
   local -A ctxs=(
-    [qwen]=229376               # matches llama-swap `-c 229376` for qwen3.8-27b-q5
+    [qwen]=229376               # matches llama-swap `-c 229376` for qwen3.8-27b-q4
     [qwen3.8]=229376            # explicit-name alias -> same window
-    [q5]=229376                 # short alias -> same window
+    [q4]=229376                 # short alias -> same window
+    [q5]=229376                 # deprecated alias -> q4 window
     [muse]=131072
     [qwen-big]=131072           # deprecated alias -> Muse
     [qwen35]=131072             # deprecated alias -> Muse
     [nemotron]=131072          # matches llama-swap `-c 131072` for Nemotron 3.5 Lightning
     [nemo]=131072              # short alias -> same window
+    [bolt]=131072              # matches llama-swap `-c 131072` for Nemotron 3.5 Bolt
     [auto]=131072
     [qwen-auto]=131072         # backward-compatible selector -> auto
     # Both cloud routes were pinned to 200000 by the spec 002 fix, when the shim's
@@ -202,7 +208,7 @@ bebop() {
     echo "bebop: unknown backend '$sel' (try: compass, ${!models[*]}, or append -think where supported)" >&2
     return 2
   fi
-  if [ -n "$think" ] && [ "$model" = muse-glimmer-30b ]; then
+  if [ -n "$think" ] && [ "$model" = muse-glimmer-1.5-30b ]; then
     echo "bebop: Muse thinking is not supported by this route; use 'bebop muse'" >&2
     return 2
   fi
@@ -296,7 +302,7 @@ bebop() {
 AGENTPACK_HOME="${AGENTPACK_HOME:-/root/agent-pack}"
 # Canonical local default for every agent-pack resolution launched through bebop. Export it
 # before agentops reads agentpack.conf so local workers, directors, and proposers all use Muse.
-AGENTPACK_LOCAL_MODEL="${AGENTPACK_LOCAL_MODEL:-muse-glimmer-30b}"
+AGENTPACK_LOCAL_MODEL="${AGENTPACK_LOCAL_MODEL:-muse-glimmer-1.5-30b}"
 export AGENTPACK_LOCAL_MODEL
 _bebop_agentops() { "$AGENTPACK_HOME/bin/agentops" "$@"; }
 
@@ -408,7 +414,7 @@ bebop_team_local() {
   # success rate is measured alongside the opus orchestrator, not guessed. Frontier
   # specialists (judge/architect/rescuer) still resolve to Compass via --agents. Do not
   # request extended thinking unless Muse support has been established separately.
-  local orch="${AGENTPACK_LOCAL_MODEL:-muse-glimmer-30b}"
+  local orch="${AGENTPACK_LOCAL_MODEL:-muse-glimmer-1.5-30b}"
   local ctx="${AGENTPACK_LOCAL_CTX:-131072}"
   [ "$_BT_MODE" = DEGRADED ] && echo "bebop team-local: MODE=DEGRADED — local orchestrator unavailable; using $orch anyway (GPU down: expect failure)" >&2
   echo "bebop team-local: orchestrator=$orch — baseline measurement, failure is acceptable" >&2
