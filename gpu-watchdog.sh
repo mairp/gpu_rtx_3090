@@ -60,6 +60,23 @@ REMEDIATE_DRY_RUN="${AGENTOPS_REMEDIATE_DRY_RUN:-0}"
 REMEDIATE_STAMP="$FLAG_DIR/cpu-fallback-remediated"
 REMEDIATE_SETTLE="${AGENTOPS_REMEDIATE_SETTLE:-60}"   # seconds to wait for VRAM to go resident
 
+# Wedge trip debounce. The xid79 flag can NEVER auto-clear (only human --clear after
+# a verified reboot), so a single false trip is expensive: one nvidia-smi timeout
+# under heavy host load (2026-10-27 18:56 +04, load ~22 during specstride builds)
+# cost a ~17h false alarm — the next poll, seconds later, saw a healthy card.
+# Require N CONSECUTIVE wedge polls before setting the irreversible flag.
+WEDGE_STREAK_MIN="${AGENTOPS_WEDGE_STREAK_MIN:-2}"
+WEDGE_STREAK="$FLAG_DIR/wedge-streak"
+
+wedge_streak_bump() {
+  mkdir -p "$FLAG_DIR" 2>/dev/null || true
+  local n=0
+  [ -e "$WEDGE_STREAK" ] && n="$(cat "$WEDGE_STREAK" 2>/dev/null)" && [ -n "$n" ] || n=0
+  echo "$(( n + 1 ))" > "$WEDGE_STREAK" 2>/dev/null || { echo 1; return 0; }
+  echo "$(( n + 1 ))"
+}
+wedge_streak_reset() { rm -f "$WEDGE_STREAK" 2>/dev/null || true; }
+
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # Atomic write of the degraded metric (1 = degraded, 0 = healthy). reason label is
@@ -102,7 +119,8 @@ case "${1:-}" in
     exit 0
     ;;
   --clear)
-    clear_flag; echo "cleared $FLAG (+ metric agentops_gpu_degraded=0)"; exit 0
+    clear_flag; wedge_streak_reset
+    echo "cleared $FLAG (+ wedge streak, + metric agentops_gpu_degraded=0)"; exit 0
     ;;
   --simulate)
     set_flag "simulated-test"
@@ -163,10 +181,17 @@ remediate_cpu_fallback() {
 # so the flag must persist (do not auto-clear a wedge). /run is tmpfs => a reboot
 # clears the flag naturally once the host comes back healthy.
 if gpu_off_bus_wedge; then
-  set_flag "xid79-off-bus-wedge"
-  err "GPU FALLEN OFF THE BUS (Xid 79 wedge). Flag set: $FLAG. NO auto-recovery — OS reboot required (human)."
-  fault="$(gpu_bus_fault_dmesg)"; [ -n "$fault" ] && { echo "  kernel:"; echo "$fault" | sed 's/^/    /'; }
-  exit 3
+  streak="$(wedge_streak_bump)"
+  if [ "$streak" -ge "$WEDGE_STREAK_MIN" ]; then
+    set_flag "xid79-off-bus-wedge"
+    err "GPU FALLEN OFF THE BUS (Xid 79 wedge, $streak consecutive polls). Flag set: $FLAG. NO auto-recovery — OS reboot required (human)."
+    fault="$(gpu_bus_fault_dmesg)"; [ -n "$fault" ] && { echo "  kernel:"; echo "$fault" | sed 's/^/    /'; }
+    exit 3
+  fi
+  # Transient unresponsiveness (e.g. nvidia-smi timing out under load): stay quiet,
+  # emit no degraded metric — the next poll either confirms (streak grows) or voids it.
+  warn "possible wedge but only poll $streak/$WEDGE_STREAK_MIN consecutive — not flagging yet (debounce)."
+  exit 0
 fi
 
 # Case 2: not present at all (detached / powered off) OR driver can't answer. This
@@ -182,6 +207,11 @@ if ! gpu_responsive; then
   warn "nvidia-smi did not answer (driver unresponsive). Flag set: $FLAG."
   exit 2
 fi
+
+# Driver answered => any prior single-tick wedge suspicion is void. Reset the
+# debounce counter so an isolated blip can never compound across an unrelated
+# later episode.
+wedge_streak_reset
 
 # Case 3 (H1): device is healthy, but is llama-swap actually using it? CPU-fallback
 # reads healthy on every device check above, so it MUST be tested here. This is the

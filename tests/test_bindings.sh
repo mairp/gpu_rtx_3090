@@ -94,20 +94,20 @@ fi
 
 echo "== bebop Muse routing invariants =="
 BEBOP="$REPO/bebop.sh"
-assert "Muse canonical route -> muse-glimmer-30b" grep -Eq '^    \[muse\]=muse-glimmer-30b([[:space:]]|$)' "$BEBOP"
-assert "deprecated qwen-big alias -> Muse" grep -Eq '^    \[qwen-big\]=muse-glimmer-30b([[:space:]]|$)' "$BEBOP"
-assert "deprecated qwen35 alias -> Muse" grep -Eq '^    \[qwen35\]=muse-glimmer-30b([[:space:]]|$)' "$BEBOP"
+assert "Muse canonical route -> muse-glimmer-1.5-30b" grep -Eq '^    \[muse\]=muse-glimmer-1.5-30b([[:space:]]|$)' "$BEBOP"
+assert "deprecated qwen-big alias -> Muse" grep -Eq '^    \[qwen-big\]=muse-glimmer-1.5-30b([[:space:]]|$)' "$BEBOP"
+assert "deprecated qwen35 alias -> Muse" grep -Eq '^    \[qwen35\]=muse-glimmer-1.5-30b([[:space:]]|$)' "$BEBOP"
 assert "Muse context is 131072" grep -Eq '^    \[muse\]=131072([[:space:]]|$)' "$BEBOP"
-assert "agent-pack default is Muse" grep -q 'AGENTPACK_LOCAL_MODEL="${AGENTPACK_LOCAL_MODEL:-muse-glimmer-30b}"' "$BEBOP"
-assert "team-local default is Muse" grep -q 'AGENTPACK_LOCAL_MODEL:-muse-glimmer-30b' "$BEBOP"
-assert "Muse thinking route is rejected" grep -q '\[ "$model" = muse-glimmer-30b \]' "$BEBOP"
+assert "agent-pack default is Muse" grep -q 'AGENTPACK_LOCAL_MODEL="${AGENTPACK_LOCAL_MODEL:-muse-glimmer-1.5-30b}"' "$BEBOP"
+assert "team-local default is Muse" grep -q 'AGENTPACK_LOCAL_MODEL:-muse-glimmer-1.5-30b' "$BEBOP"
+assert "Muse thinking route is rejected" grep -q '\[ "$model" = muse-glimmer-1.5-30b \]' "$BEBOP"
 assert_eq "Muse think is not advertised" "0" "$(grep -Eci 'bebop (muse|qwen-big|qwen35)-think' "$BEBOP")"
-assert "true Qwen route -> qwen3.8-27b-q5" grep -Eq '^    \[qwen\]=qwen3\.8-27b-q5([[:space:]]|$)' "$BEBOP"
+assert "true Qwen route -> qwen3.8-27b-q4" grep -Eq '^    \[qwen\]=qwen3\.8-27b-q4([[:space:]]|$)' "$BEBOP"
 assert "canonical auto selector -> auto" grep -Eq '^    \[auto\]=auto([[:space:]]|$)' "$BEBOP"
 assert "qwen-auto compatibility selector -> auto" grep -Eq '^    \[qwen-auto\]=auto([[:space:]]|$)' "$BEBOP"
 assert "auto context is 131072" grep -Eq '^    \[auto\]=131072([[:space:]]|$)' "$BEBOP"
 assert "qwen-auto context is 131072" grep -Eq '^    \[qwen-auto\]=131072([[:space:]]|$)' "$BEBOP"
-assert "Nemotron route is available" grep -Eq '^    \[nemotron\]=nemotron-lightning-30b([[:space:]]|$)' "$BEBOP"
+assert "Nemotron route is available (Bolt 74B since the 2026-12-21 cleanup)" grep -Eq '^    \[nemotron\]=nemotron-bolt-74b([[:space:]]|$)' "$BEBOP"
 assert "Nemotron context is 131072" grep -Eq '^    \[nemotron\]=131072([[:space:]]|$)' "$BEBOP"
 assert "Bolt route is available" grep -Eq '^    \[bolt\]=nemotron-bolt-74b([[:space:]]|$)' "$BEBOP"
 assert "Bolt context is 131072" grep -Eq '^    \[bolt\]=131072([[:space:]]|$)' "$BEBOP"
@@ -142,11 +142,11 @@ assert_eq "every helper call passes the resolved model" "6" \
 # functions (the entrypoints are never invoked), so this is safe in CI.
 # shellcheck source=/dev/null
 ( . "$BEBOP" >/dev/null 2>&1
-  [ "$(_bebop_max_output qwen3.8-27b-q5)" = 8192 ] ) \
+  [ "$(_bebop_max_output qwen3.8-27b-q4)" = 8192 ] ) \
   && ok "helper: local model reserves 8192" || no "helper: local model reserves 8192"
 # shellcheck source=/dev/null
 ( . "$BEBOP" >/dev/null 2>&1
-  [ "$(_bebop_max_output qwen3.8-27b-q5 think)" = 16000 ] ) \
+  [ "$(_bebop_max_output qwen3.8-27b-q4 think)" = 16000 ] ) \
   && ok "helper: thinking path reserves 16000" || no "helper: thinking path reserves 16000"
 # A frontier model runs on a 200k-1M window where the reserve is noise, so it keeps its
 # full generation budget — trimming it would risk truncating a long document for nothing.
@@ -164,7 +164,7 @@ assert_eq "every helper call passes the resolved model" "6" \
 assert_eq "context and reserve declarations are paired" \
   "$(grep -Ec 'CLAUDE_CODE_MAX_CONTEXT_TOKENS=(\"|\$)' "$BEBOP")" \
   "$(grep -Ec 'CLAUDE_CODE_MAX_OUTPUT_TOKENS=(\"|\$)' "$BEBOP")"
-# q5 is VRAM-capped at -c 229376 (q4_0 KV); the declared window must not drift above the served one.
+# q4 is served at -c 229376 (q4_0 KV); the declared window must not drift above the served one.
 assert "qwen window matches the served -c 229376" grep -Eq '^    \[qwen\]=229376([[:space:]]|$)' "$BEBOP"
 # Profile fence on the local routes.
 assert "local routes fence to the solo profile" grep -q '_bebop_profile_dir solo' "$BEBOP"

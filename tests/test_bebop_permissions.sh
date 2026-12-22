@@ -35,7 +35,7 @@ hash -r
 set +e
 . "$BEBOP"
 set -e
-for variant in compass qwen qwen3.8 q5 muse qwen-big qwen35 nemotron nemo bolt auto gpt gpt-5.5 sol gpt-5.6-sol gpt52 gpt-5.2; do
+for variant in compass qwen qwen3.8 q5 muse qwen-big qwen35 nemotron nemo bolt auto gpt gpt-5.5 sol gpt-5.6-sol gpt5 gpt-5; do
   output=$(bebop "$variant" -p harmless 2>/dev/null)
   grep -qx -- '--permission-mode' <<<"$output"
   grep -qx 'acceptEdits' <<<"$output"
